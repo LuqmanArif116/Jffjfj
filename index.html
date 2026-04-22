@@ -1,0 +1,252 @@
+‎<!DOCTYPE html>
+‎<html>
+‎<head>
+‎<meta charset="UTF-8">
+‎<title>Dark Market Full System</title>
+‎
+‎<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-app-compat.js"></script>
+‎<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-auth-compat.js"></script>
+‎<script src="https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore-compat.js"></script>
+‎
+‎<style>
+‎body{margin:0;font-family:Arial;background:#0a0a0a;color:white}
+‎.box{max-width:400px;margin:60px auto;background:#161616;padding:20px;border-radius:10px}
+‎input,button,textarea{width:100%;padding:10px;margin:6px 0;border-radius:8px;border:none}
+‎button{background:#00ff99;font-weight:bold;cursor:pointer}
+‎#app{display:none}
+‎.nav{position:fixed;bottom:0;width:100%;display:flex;justify-content:space-around;background:#111;padding:10px}
+‎.nav button{background:none;color:white;border:none}
+‎.page{padding:15px}
+‎.card{background:#1c1c1c;padding:10px;margin:10px 0;border-radius:10px}
+‎</style>
+‎</head>
+‎
+‎<body>
+‎
+‎<!-- AUTH -->
+‎<div id="auth" class="box">
+‎<h3>Login / Signup</h3>
+‎<input id="email" placeholder="Email">
+‎<input id="pass" type="password" placeholder="Password">
+‎
+‎<button onclick="signup()">Signup</button>
+‎<button onclick="login()">Login</button>
+‎
+‎<p id="msg"></p>
+‎</div>
+‎
+‎<!-- APP -->
+‎<div id="app">
+‎
+‎<div class="page" id="home">
+‎<h3>Products</h3>
+‎<div id="products"></div>
+‎</div>
+‎
+‎<div class="page" id="sell">
+‎<h3>Sell Product</h3>
+‎<input id="title" placeholder="Title">
+‎<input id="price" placeholder="Price">
+‎<textarea id="desc" placeholder="Description"></textarea>
+‎<button onclick="addProduct()">Add</button>
+‎</div>
+‎
+‎<div class="page" id="wallet">
+‎<h3>Wallet</h3>
+‎<p id="balance">Balance: 0</p>
+‎<input id="wamt" placeholder="Withdraw Amount">
+‎<button onclick="withdraw()">Withdraw</button>
+‎</div>
+‎
+‎<div class="page" id="dispute">
+‎<h3>Dispute</h3>
+‎<input id="dtext" placeholder="Issue">
+‎<button onclick="openDispute()">Submit</button>
+‎<div id="disputes"></div>
+‎</div>
+‎
+‎<div class="page" id="admin" style="display:none">
+‎<h3>Admin Panel</h3>
+‎<p id="adminText"></p>
+‎</div>
+‎
+‎</div>
+‎
+‎<!-- NAV -->
+‎<div class="nav" id="nav" style="display:none">
+‎<button onclick="show('home')">Home</button>
+‎<button onclick="show('sell')">Sell</button>
+‎<button onclick="show('wallet')">Wallet</button>
+‎<button onclick="show('dispute')">Dispute</button>
+‎<button onclick="show('admin')">Admin</button>
+‎</div>
+‎
+‎<script>
+‎
+‎/* FIREBASE */
+‎const firebaseConfig = {
+‎apiKey:"AIzaSyB18IL70woVt28WiwHyDw4B2X41rFQbCw4",
+‎authDomain:"flutter-ai-playground-77018.firebaseapp.com",
+‎projectId:"flutter-ai-playground-77018"
+‎};
+‎
+‎firebase.initializeApp(firebaseConfig);
+‎const auth = firebase.auth();
+‎const db = firebase.firestore();
+‎
+‎/* ADMIN EMAIL (ONLY ONE ADMIN) */
+‎const ADMIN_EMAIL = "admin@darkshop.com";
+‎
+‎let currentUser = "";
+‎let balance = 50;
+‎
+‎/* SIGNUP */
+‎function signup(){
+‎auth.createUserWithEmailAndPassword(email.value,pass.value)
+‎.then(u=>loginSuccess(u.user.email))
+‎.catch(e=>msg.innerText=e.message);
+‎}
+‎
+‎/* LOGIN */
+‎function login(){
+‎auth.signInWithEmailAndPassword(email.value,pass.value)
+‎.then(u=>loginSuccess(u.user.email))
+‎.catch(e=>msg.innerText=e.message);
+‎}
+‎
+‎/* LOGIN SUCCESS */
+‎function loginSuccess(mail){
+‎
+‎currentUser = mail;
+‎
+‎auth.style.display="none";
+‎app.style.display="block";
+‎nav.style.display="flex";
+‎
+‎loadProducts();
+‎loadDisputes();
+‎updateBalance();
+‎checkAdmin();
+‎
+‎}
+‎
+‎/* NAV */
+‎function show(id){
+‎document.querySelectorAll(".page").forEach(p=>p.style.display="none");
+‎document.getElementById(id).style.display="block";
+‎}
+‎
+‎/* PRODUCTS */
+‎function addProduct(){
+‎
+‎db.collection("products").add({
+‎title:title.value,
+‎price:price.value,
+‎desc:desc.value,
+‎owner:currentUser,
+‎time:Date.now()
+‎});
+‎
+‎alert("Added ✔");
+‎loadProducts();
+‎
+‎}
+‎
+‎function loadProducts(){
+‎
+‎db.collection("products").onSnapshot(snap=>{
+‎
+‎let html="";
+‎
+‎snap.forEach(d=>{
+‎let p=d.data();
+‎html+=`
+‎<div class="card">
+‎<b>${p.title}</b><br>
+‎${p.price}<br>
+‎${p.desc}<br>
+‎<button onclick="buy()">BUY</button>
+‎</div>`;
+‎});
+‎
+‎products.innerHTML=html;
+‎
+‎});
+‎
+‎}
+‎
+‎/* BUY */
+‎function buy(){
+‎balance += 10;
+‎updateBalance();
+‎alert("Purchased ✔");
+‎}
+‎
+‎/* WALLET */
+‎function updateBalance(){
+‎balanceEl=document.getElementById("balance");
+‎balanceEl.innerText="Balance: "+balance;
+‎}
+‎
+‎/* WITHDRAW */
+‎function withdraw(){
+‎
+‎if(wamt.value>balance){
+‎alert("Not enough balance");
+‎return;
+‎}
+‎
+‎balance-=wamt.value;
+‎updateBalance();
+‎
+‎alert("Withdraw request sent ✔");
+‎
+‎}
+‎
+‎/* DISPUTE */
+‎function openDispute(){
+‎
+‎db.collection("disputes").add({
+‎user:currentUser,
+‎issue:dtext.value,
+‎time:Date.now()
+‎});
+‎
+‎alert("Dispute created ✔");
+‎loadDisputes();
+‎
+‎}
+‎
+‎function loadDisputes(){
+‎
+‎db.collection("disputes").onSnapshot(snap=>{
+‎
+‎let html="";
+‎
+‎snap.forEach(d=>{
+‎html+=`<div class="card">${d.data().issue}</div>`;
+‎});
+‎
+‎disputes.innerHTML=html;
+‎
+‎});
+‎
+‎}
+‎
+‎/* ADMIN */
+‎function checkAdmin(){
+‎
+‎if(currentUser===ADMIN_EMAIL){
+‎adminText.innerText="Admin Active ✔";
+‎document.getElementById("admin").style.display="block";
+‎}else{
+‎adminText.innerText="Normal User";
+‎document.getElementById("admin").style.display="none";
+‎}
+‎
+‎}
+‎
+‎</script>
+‎
+‎</body>
+‎  </html>
